@@ -1,0 +1,71 @@
+name: Package Linux Artifacts (nFPM)
+
+on:
+    workflow_call:
+        inputs:
+            plan:
+                required: true
+                type: string
+
+permissions:
+    contents: write
+
+jobs:
+    nfpm:
+        strategy:
+            matrix:
+                include:
+                    - target: x86_64-unknown-linux-gnu
+                      formats: "deb rpm archlinux ipk"
+                    - target: aarch64-unknown-linux-gnu
+                      formats: "deb rpm archlinux ipk"
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Install Rust & cargo-nfpm
+              uses: dtolnay/rust-toolchain@stable
+            - uses: taiki-e/install-action@v2
+              with:
+                  tool: cargo-nfpm
+
+            - name: Download release tarball from cargo-dist
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ github.ref_name }}
+                  TARGET: ${{ matrix.target }}
+              run: |
+                  mkdir -p dist-downloads target/${TARGET}/dist
+                  gh release download "$TAG" --pattern "*${TARGET}.tar.*" -D dist-downloads
+                  tar -xf dist-downloads/*${TARGET}.tar.* --strip-components=1 -C target/${TARGET}/dist/
+
+            - name: Build packages & checksums with cargo-nfpm
+              env:
+                  TARGET: ${{ matrix.target }}
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  mkdir -p nfpm-out
+                  for fmt in ${{ matrix.formats }}; do
+                    case "$fmt" in
+                      archlinux) ext="pkg.tar.zst" ;;
+                      *)         ext="$fmt" ;;
+                    esac
+
+                    OUT_FILE="nfpm-out/your-app-${TAG}-${TARGET}.${ext}"
+
+                    cargo nfpm package \
+                      --no-build \
+                      --profile dist \
+                      --target "$TARGET" \
+                      --format "$fmt" \
+                      --output "$OUT_FILE"
+
+                    (cd nfpm-out && sha256sum "$(basename "$OUT_FILE")" > "$(basename "$OUT_FILE").sha256")
+                  done
+
+            - name: Upload packages to GitHub Release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  gh release upload "$TAG" nfpm-out/* --clobber

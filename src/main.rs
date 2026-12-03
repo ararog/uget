@@ -60,7 +60,7 @@ Options:
     -f, --field  <FIELD>
                      Set form field, format: key=value
     -H, --header <HEADER>
-                     Set request header field, format: key=value
+                     Set request header field, format: key:value
     -B, --bearer <BEARER>
                      Set bearer auth token on Authorization header
     -a, --basic  <BASIC>
@@ -426,9 +426,9 @@ async fn handle_request(
 
     let retries = arg_retries.unwrap_or(1) as usize;
     let strategy = FixedIntervalRetryStrategy::new(retries, Duration::from_secs(1));
-    let client = client.chain(Retry::new(strategy, TokioSleeper::default()));
+    let client = client.chain(Retry::new(strategy, TokioSleeper));
 
-    let follow = arg_follow.unwrap_or(0) as usize;
+    let follow = arg_follow.unwrap_or(0);
     let client = client.chain(Redirect::new(follow));
 
     let request = DeboaRequest::to(url.clone())?;
@@ -567,16 +567,16 @@ fn set_request_headers(
     request: DeboaRequestBuilder,
     headers: Vec<String>,
 ) -> Result<DeboaRequestBuilder> {
-    headers.iter().fold(Ok(request), |req, header| {
+    headers.iter().try_fold(request, |req, header| {
         let pairs = header.split_once(':');
         if let Some((key, value)) = pairs {
             let header_name =
                 HeaderName::from_bytes(key.as_bytes()).map_err(|e| DeboaError::Cookie {
                     message: e.to_string(),
                 })?;
-            req?.header(header_name, value)
+            req.header(header_name, value)
         } else {
-            req
+            Ok(req)
         }
     })
 }
