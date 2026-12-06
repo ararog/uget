@@ -395,9 +395,9 @@ dependencies = [
 
 [[package]]
 name = "deboa-tokio"
-version = "0.1.5"
+version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a18ce563a1874f68a9242e134639b1c196e5c0ac3c0caf3fd6d4d517f7c93edb"
+checksum = "06f3a31ab8a7eb952ab216b89e05a379b60ae74896ef3b3890f8effca29400b4"
 dependencies = [
  "async-native-tls-ext",
  "deboa",
